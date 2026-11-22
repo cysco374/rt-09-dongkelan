@@ -26,6 +26,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api, getSession } from "../../api/client";
 import { Category, Status__1, Status__2 } from "../../backend.d";
+import { useMyAccess } from "../../hooks/useAccess";
 import {
   useListIuran,
   useListPengumuman,
@@ -93,7 +94,12 @@ export default function DashboardHome() {
   const { data: pengumuman, isLoading: pengumumanLoading } =
     useListPengumuman();
 
-  const { data: iuranList = [] } = useListIuran();
+  const session = getSession();
+  const { data: myAccess } = useMyAccess();
+  const canMoney =
+    session?.r === "admin" ||
+    (!!myAccess && (myAccess.iuran !== "none" || myAccess.laporan !== "none"));
+  const { data: iuranList = [] } = useListIuran(canMoney);
   const queryClient = useQueryClient();
   const [seeding, setSeeding] = useState(false);
   const isEmpty =
@@ -258,71 +264,73 @@ export default function DashboardHome() {
       </div>
 
       {/* Financial Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-        >
-          <Card className="shadow-card">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                  <Wallet className="w-5 h-5 text-emerald-600" />
+      {canMoney && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 }}
+          >
+            <Card className="shadow-card">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                    <Wallet className="w-5 h-5 text-emerald-600" />
+                  </div>
                 </div>
-              </div>
-              <div className="font-bricolage font-bold text-xl text-emerald-600">
-                {formatRp(totalSaldo)}
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Total Saldo Kas
-              </p>
-            </CardContent>
-          </Card>
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-        >
-          <Card className="shadow-card">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <TrendingUp className="w-5 h-5 text-primary" />
+                <div className="font-bricolage font-bold text-xl text-emerald-600">
+                  {formatRp(totalSaldo)}
                 </div>
-              </div>
-              <div className="font-bricolage font-bold text-xl">
-                {iuranList.filter((i) => i.status === Status__2.paid).length}
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Transaksi Iuran Lunas
-              </p>
-            </CardContent>
-          </Card>
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
-          <Card className="shadow-card">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <div className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center">
-                  <AlertCircle className="w-5 h-5 text-destructive" />
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Total Saldo Kas
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.35 }}
+          >
+            <Card className="shadow-card">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <TrendingUp className="w-5 h-5 text-primary" />
+                  </div>
                 </div>
-              </div>
-              <div className="font-bricolage font-bold text-xl text-destructive">
-                {formatRp(totalTunggakan)}
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Total Tunggakan Iuran
-              </p>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
+                <div className="font-bricolage font-bold text-xl">
+                  {iuranList.filter((i) => i.status === Status__2.paid).length}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Transaksi Iuran Lunas
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.4 }}
+          >
+            <Card className="shadow-card">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center">
+                    <AlertCircle className="w-5 h-5 text-destructive" />
+                  </div>
+                </div>
+                <div className="font-bricolage font-bold text-xl text-destructive">
+                  {formatRp(totalTunggakan)}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Total Tunggakan Iuran
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </div>
+      )}
 
       {/* Recent Announcements */}
       <Card className="shadow-card">

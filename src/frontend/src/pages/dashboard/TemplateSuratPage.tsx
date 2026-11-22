@@ -37,6 +37,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { toast } from "sonner";
 import { type SuratKeluar, api, getSession } from "../../api/client";
 import SuratPreview from "../../components/SuratPreview";
+import { usePathLevel } from "../../hooks/useAccess";
 import {
   type SuratType,
   TEMPLATES,
@@ -94,6 +95,7 @@ function printLetter(html: string) {
 export default function TemplateSuratPage() {
   const qc = useQueryClient();
   const session = getSession();
+  const canEdit = usePathLevel("/dashboard/template-surat").level === "edit";
   const [type, setType] = useState<SuratType>("rapat");
   const [fields, setFields] = useState<Record<string, string>>(() =>
     defaultsFor("rapat", session?.r, session?.n),
@@ -275,6 +277,7 @@ export default function TemplateSuratPage() {
         <Button
           variant="outline"
           size="sm"
+          disabled={!canEdit}
           onClick={() => {
             setNumVal(String(peek?.seq ?? 1));
             setNumOpen(true);
@@ -431,7 +434,7 @@ export default function TemplateSuratPage() {
           <div className="flex gap-2 pt-1">
             <Button
               onClick={doPrint}
-              disabled={busy}
+              disabled={busy || !canEdit}
               className="flex-1"
               data-ocid="template.print_button"
             >
@@ -445,7 +448,7 @@ export default function TemplateSuratPage() {
             <Button
               variant="outline"
               onClick={doSave}
-              disabled={busy}
+              disabled={busy || !canEdit}
               data-ocid="template.save_button"
             >
               <Save className="w-4 h-4 mr-2" />

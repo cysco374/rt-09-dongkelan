@@ -44,18 +44,125 @@ type Collection = (typeof COLLECTIONS)[number];
 
 export const ROLES = ["ketua", "bendahara", "sekretaris"] as const;
 type Role = "admin" | (typeof ROLES)[number];
-// Hak tulis per koleksi. "admin" selalu diizinkan. Membaca terbuka untuk semua peran yang login.
-const WRITE_ROLES: Record<string, Role[]> = {
-  warga: ["ketua", "sekretaris"],
-  kk: ["ketua", "sekretaris"],
-  pengumuman: ["ketua", "sekretaris"],
-  surat: ["ketua", "sekretaris"],
-  fasilitas: ["ketua", "sekretaris"],
-  pengurus: ["ketua", "sekretaris"],
-  iuran: ["ketua", "bendahara"],
-  feedback: ["ketua", "sekretaris"], // moderasi (hapus)
-  galeri: ["ketua", "sekretaris"],
-  suratkeluar: ["ketua", "sekretaris"],
+// ---------- hak akses per modul (dapat diatur Admin) ----------
+// Tingkat akses: "none" (tidak ada) < "view" (lihat) < "edit" (kelola). Admin selalu penuh.
+export const MODULES = [
+  { id: "warga", label: "Data Warga", path: "/dashboard/warga" },
+  { id: "kk", label: "Kartu Keluarga", path: "/dashboard/kk" },
+  { id: "pengumuman", label: "Pengumuman", path: "/dashboard/pengumuman" },
+  { id: "iuran", label: "Iuran Warga", path: "/dashboard/iuran" },
+  {
+    id: "laporan",
+    label: "Laporan",
+    path: "/dashboard/laporan",
+    viewOnly: true,
+  },
+  { id: "surat", label: "Layanan Surat", path: "/dashboard/surat" },
+  { id: "fasilitas", label: "Fasilitas & Aset", path: "/dashboard/fasilitas" },
+  { id: "pengurus", label: "Struktur Pengurus", path: "/dashboard/pengurus" },
+  {
+    id: "template-surat",
+    label: "Template Surat",
+    path: "/dashboard/template-surat",
+  },
+  { id: "galeri", label: "Galeri", path: "/dashboard/galeri" },
+  {
+    id: "kritik-saran",
+    label: "Kritik & Saran",
+    path: "/dashboard/kritik-saran",
+  },
+] as const;
+export type ModuleId = (typeof MODULES)[number]["id"];
+export type Level = "none" | "view" | "edit";
+export type AccessMap = Record<ModuleId, Level>;
+const LEVEL_RANK: Record<Level, number> = { none: 0, view: 1, edit: 2 };
+const MODULE_IDS = MODULES.map((m) => m.id) as ModuleId[];
+const VIEW_ONLY = new Set<string>(
+  MODULES.filter((m) => "viewOnly" in m).map((m) => m.id),
+);
+
+/** Bawaan: sama dengan perilaku sebelum pengaturan peran dibuat. */
+export const DEFAULT_ACCESS: Record<
+  (typeof ROLES)[number],
+  Partial<AccessMap>
+> = {
+  ketua: {
+    warga: "edit",
+    kk: "edit",
+    pengumuman: "edit",
+    iuran: "edit",
+    laporan: "view",
+    surat: "edit",
+    fasilitas: "edit",
+    pengurus: "edit",
+    "template-surat": "edit",
+    galeri: "edit",
+    "kritik-saran": "edit",
+  },
+  bendahara: { iuran: "edit", laporan: "view", "kritik-saran": "view" },
+  sekretaris: {
+    warga: "edit",
+    kk: "edit",
+    pengumuman: "edit",
+    laporan: "view",
+    surat: "edit",
+    fasilitas: "edit",
+    pengurus: "edit",
+    "template-surat": "edit",
+    galeri: "edit",
+    "kritik-saran": "edit",
+  },
+};
+const fullAccess = (): AccessMap =>
+  Object.fromEntries(MODULE_IDS.map((m) => [m, "edit"])) as AccessMap;
+function normalizeAccess(raw: any, role: (typeof ROLES)[number]): AccessMap {
+  const base = DEFAULT_ACCESS[role];
+  const out = {} as AccessMap;
+  for (const m of MODULE_IDS) {
+    let v: Level =
+      raw && typeof raw === "object" && raw[m] in LEVEL_RANK
+        ? raw[m]
+        : (base[m] ?? "none");
+    if (VIEW_ONLY.has(m) && v === "edit") v = "view";
+    out[m] = v;
+  }
+  return out;
+}
+async function loadRoleAccess(
+  store: Store,
+): Promise<Record<string, AccessMap>> {
+  const raw = (await store.get("meta/role-access", { type: "json" })) ?? {};
+  return Object.fromEntries(ROLES.map((r) => [r, normalizeAccess(raw[r], r)]));
+}
+async function accessFor(store: Store, role: Role): Promise<AccessMap> {
+  if (role === "admin") return fullAccess();
+  return (await loadRoleAccess(store))[role];
+}
+// Modul tulis (edit) tiap koleksi, dan modul mana saja yang boleh MEMBACA koleksi itu
+// (modul lain membutuhkan datanya, mis. Iuran perlu daftar Warga & KK).
+const WRITE_MODULE: Record<string, ModuleId> = {
+  warga: "warga",
+  kk: "kk",
+  pengumuman: "pengumuman",
+  surat: "surat",
+  fasilitas: "fasilitas",
+  pengurus: "pengurus",
+  iuran: "iuran",
+  feedback: "kritik-saran",
+  galeri: "galeri",
+  suratkeluar: "template-surat",
+};
+const READ_MODULES: Record<string, ModuleId[]> = {
+  warga: ["warga", "kk", "iuran", "laporan", "surat"],
+  kk: ["kk", "warga", "iuran", "laporan", "surat"],
+  iuran: ["iuran", "laporan"],
+  surat: ["surat", "laporan"],
+  fasilitas: ["fasilitas", "laporan"],
+  pengumuman: [], // selalu boleh dibaca peran yang login (Beranda dashboard)
+  pengurus: [],
+  galeri: [],
+  feedback: ["kritik-saran"],
+  suratkeluar: ["template-surat"],
 };
 const USERNAME_RE = /^[a-z0-9._-]{3,30}$/;
 
@@ -234,6 +341,8 @@ type Method = {
   auth: boolean;
   /** Peran yang boleh (selain admin). Kosong [] = hanya admin. Tidak diisi = semua yang login. */
   roles?: Role[];
+  /** Hak akses modul: salah satu modul ini minimal pada tingkat `level` (admin selalu boleh). */
+  perm?: { modules: readonly ModuleId[]; level: "view" | "edit" };
   fn: (c: Ctx, args: any[]) => Promise<any>;
 };
 const methods: Record<string, Method> = {};
@@ -243,7 +352,7 @@ for (const c of COLLECTIONS) {
   const pub = c === "pengurus" || c === "galeri";
   methods[`add${Cap}`] = {
     auth: true,
-    roles: WRITE_ROLES[c],
+    perm: { modules: [WRITE_MODULE[c]], level: "edit" },
     fn: async ({ store }, [data]) => {
       const id = newId(c);
       await store.setJSON(`${c}/${id}`, { ...data, id, createdAt: Date.now() });
@@ -252,16 +361,22 @@ for (const c of COLLECTIONS) {
   };
   methods[`get${Cap}`] = {
     auth: true,
+    perm: READ_MODULES[c].length
+      ? { modules: READ_MODULES[c], level: "view" }
+      : undefined,
     fn: async ({ store }, [id]) =>
       (await store.get(`${c}/${str(id, 100)}`, { type: "json" })) ?? null,
   };
   methods[`list${Cap}`] = {
     auth: !pub,
+    perm: READ_MODULES[c].length
+      ? { modules: READ_MODULES[c], level: "view" }
+      : undefined,
     fn: async ({ store }) => listAll(store, c),
   };
   methods[`update${Cap}`] = {
     auth: true,
-    roles: WRITE_ROLES[c],
+    perm: { modules: [WRITE_MODULE[c]], level: "edit" },
     fn: async ({ store }, [data]) => {
       const key = `${c}/${str(data?.id, 100)}`;
       const old = await store.get(key, { type: "json" });
@@ -275,7 +390,7 @@ for (const c of COLLECTIONS) {
   };
   methods[`delete${Cap}`] = {
     auth: true,
-    roles: WRITE_ROLES[c],
+    perm: { modules: [WRITE_MODULE[c]], level: "edit" },
     fn: async ({ store }, [id]) => {
       const key = `${c}/${str(id, 100)}`;
       if (!(await store.get(key, { type: "json" })))
@@ -394,7 +509,7 @@ export async function getGaleriImage(store: Store, id: string) {
 }
 methods.galeriUploadSign = {
   auth: true,
-  roles: WRITE_ROLES.galeri,
+  perm: { modules: ["galeri"], level: "edit" },
   fn: async ({ env }) => {
     const c = cloudinary(env);
     const timestamp = Math.floor(Date.now() / 1000);
@@ -409,7 +524,7 @@ methods.galeriUploadSign = {
 };
 methods.saveGaleri = {
   auth: true,
-  roles: WRITE_ROLES.galeri,
+  perm: { modules: ["galeri"], level: "edit" },
   fn: async ({ store, env }, [d, image]) => {
     const title = str(d?.title, 100).trim();
     const description = str(d?.description, 500).trim();
@@ -456,7 +571,9 @@ methods.saveGaleri = {
       date,
       imageUrl,
       publicId,
-      ...(old?.imageVersion && !publicId ? { imageVersion: old.imageVersion } : {}),
+      ...(old?.imageVersion && !publicId
+        ? { imageVersion: old.imageVersion }
+        : {}),
       createdAt: old?.createdAt ?? Date.now(),
     });
     if (old && image && old.publicId && old.publicId !== publicId)
@@ -489,14 +606,29 @@ methods.listGaleri = {
 // ---------- backup & restore ----------
 const BACKUP_FORMAT = "rt09-backup";
 const BACKUP_COLLECTIONS = [
-  "warga", "kk", "pengumuman", "iuran", "surat",
-  "fasilitas", "pengurus", "feedback", "galeri", "user", "galeri-img", "suratkeluar",
+  "warga",
+  "kk",
+  "pengumuman",
+  "iuran",
+  "surat",
+  "fasilitas",
+  "pengurus",
+  "feedback",
+  "galeri",
+  "user",
+  "galeri-img",
+  "suratkeluar",
 ] as const;
-const BACKUP_SINGLE = ["meta/settings", "meta/surat-counter"];
+const BACKUP_SINGLE = [
+  "meta/settings",
+  "meta/surat-counter",
+  "meta/role-access",
+];
 const BACKUP_KEY_RE = new RegExp(
   `^(${BACKUP_COLLECTIONS.join("|")})/[A-Za-z0-9_.-]{1,80}$`,
 );
-const isBackupKey = (k: string) => BACKUP_SINGLE.includes(k) || BACKUP_KEY_RE.test(k);
+const isBackupKey = (k: string) =>
+  BACKUP_SINGLE.includes(k) || BACKUP_KEY_RE.test(k);
 
 async function listBackupKeys(store: Store) {
   const keys: string[] = [];
@@ -504,7 +636,8 @@ async function listBackupKeys(store: Store) {
     const { blobs } = await store.list({ prefix: `${c}/` });
     for (const b of blobs) if (isBackupKey(b.key)) keys.push(b.key);
   }
-  for (const k of BACKUP_SINGLE) if (await store.get(k, { type: "json" })) keys.push(k);
+  for (const k of BACKUP_SINGLE)
+    if (await store.get(k, { type: "json" })) keys.push(k);
   return keys;
 }
 const countByType = (keys: string[]) => {
@@ -546,7 +679,10 @@ function validateBackupEntry(key: string, v: any, cloud?: string) {
     throw new HttpError(400, `Isi backup tidak valid: ${key}`);
   const [col, id] = key.split("/");
   if (col === "galeri-img") {
-    if (!["image/jpeg", "image/png", "image/webp"].includes(v.ct) || typeof v.b64 !== "string")
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(v.ct) ||
+      typeof v.b64 !== "string"
+    )
       throw new HttpError(400, `Foto tidak valid: ${key}`);
   } else if (col === "user") {
     if (
@@ -559,7 +695,11 @@ function validateBackupEntry(key: string, v: any, cloud?: string) {
       throw new HttpError(400, `Akun tidak valid: ${key}`);
   } else if (col !== undefined && !key.startsWith("meta/")) {
     if (v.id !== id) throw new HttpError(400, `ID tidak cocok: ${key}`);
-    if (col === "galeri" && v.imageUrl && !/^https:\/\/res\.cloudinary\.com\//.test(String(v.imageUrl)))
+    if (
+      col === "galeri" &&
+      v.imageUrl &&
+      !/^https:\/\/res\.cloudinary\.com\//.test(String(v.imageUrl))
+    )
       throw new HttpError(400, `Alamat foto tidak valid: ${key}`);
   }
 }
@@ -574,18 +714,25 @@ methods.restoreBackup = {
     } catch {
       throw new HttpError(400, "Berkas backup bukan JSON yang valid");
     }
-    if (b?.format !== BACKUP_FORMAT || b?.version !== 1 || typeof b.data !== "object" || !b.data)
+    if (
+      b?.format !== BACKUP_FORMAT ||
+      b?.version !== 1 ||
+      typeof b.data !== "object" ||
+      !b.data
+    )
       throw new HttpError(400, "Berkas ini bukan backup RT 09 yang dikenali");
     if (mode !== "replace" && mode !== "merge")
       throw new HttpError(400, "Mode restore tidak valid");
     const incoming = Object.keys(b.data);
     for (const k of incoming) {
-      if (!isBackupKey(k)) throw new HttpError(400, `Kunci tidak diizinkan di backup: ${k}`);
+      if (!isBackupKey(k))
+        throw new HttpError(400, `Kunci tidak diizinkan di backup: ${k}`);
       validateBackupEntry(k, b.data[k]);
     }
     const existing = await listBackupKeys(store);
     const incomingSet = new Set(incoming);
-    const toDelete = mode === "replace" ? existing.filter((k) => !incomingSet.has(k)) : [];
+    const toDelete =
+      mode === "replace" ? existing.filter((k) => !incomingSet.has(k)) : [];
     const summary = {
       mode,
       exportedAt: b.exportedAt ?? null,
@@ -594,7 +741,9 @@ methods.restoreBackup = {
     };
     if (dryRun) return { ...summary, applied: false };
     for (let i = 0; i < incoming.length; i += 20)
-      await Promise.all(incoming.slice(i, i + 20).map((k) => store.setJSON(k, b.data[k])));
+      await Promise.all(
+        incoming.slice(i, i + 20).map((k) => store.setJSON(k, b.data[k])),
+      );
     for (let i = 0; i < toDelete.length; i += 20)
       await Promise.all(toDelete.slice(i, i + 20).map((k) => store.delete(k)));
     await store.delete("meta/stats");
@@ -606,9 +755,6 @@ methods.restoreBackup = {
 delete methods.addSuratkeluar;
 delete methods.updateSuratkeluar;
 const SURAT_TYPES = ["rapat", "lelayu", "jenguk", "halalbihalal"];
-const SURAT_ROLES: Role[] = ["ketua", "sekretaris"];
-methods.listSuratkeluar.roles = SURAT_ROLES;
-methods.getSuratkeluar.roles = SURAT_ROLES;
 const wibNow = () => new Date(Date.now() + 7 * 3600 * 1000);
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 const formatNomor = (seq: number, d: Date) =>
@@ -619,7 +765,7 @@ async function readCounter(store: Store, year: number) {
 }
 methods.peekNomorSurat = {
   auth: true,
-  roles: SURAT_ROLES,
+  perm: { modules: ["template-surat"], level: "view" },
   fn: async ({ store }) => {
     const d = wibNow();
     const seq = (await readCounter(store, d.getUTCFullYear())) + 1;
@@ -628,38 +774,55 @@ methods.peekNomorSurat = {
 };
 methods.setNomorSuratBerikutnya = {
   auth: true,
-  roles: SURAT_ROLES,
+  perm: { modules: ["template-surat"], level: "edit" },
   fn: async ({ store }, [n]) => {
     const num = Number(n);
     if (!Number.isInteger(num) || num < 1 || num > 9999)
       throw new HttpError(400, "Nomor harus 1–9999");
     const d = wibNow();
-    await store.setJSON("meta/surat-counter", { year: d.getUTCFullYear(), seq: num - 1 });
+    await store.setJSON("meta/surat-counter", {
+      year: d.getUTCFullYear(),
+      seq: num - 1,
+    });
     return formatNomor(num, d);
   },
 };
 methods.saveSuratKeluar = {
   auth: true,
-  roles: SURAT_ROLES,
+  perm: { modules: ["template-surat"], level: "edit" },
   fn: async ({ store, session }, [d]) => {
-    if (!SURAT_TYPES.includes(d?.type)) throw new HttpError(400, "Jenis surat tidak valid");
+    if (!SURAT_TYPES.includes(d?.type))
+      throw new HttpError(400, "Jenis surat tidak valid");
     const f = d?.fields;
-    if (!f || typeof f !== "object" || Array.isArray(f) || Object.keys(f).length > 30)
+    if (
+      !f ||
+      typeof f !== "object" ||
+      Array.isArray(f) ||
+      Object.keys(f).length > 30
+    )
       throw new HttpError(400, "Isi surat tidak valid");
     const fields: Record<string, string> = {};
     for (const [k, v] of Object.entries(f)) {
-      if (!/^[a-zA-Z]{1,30}$/.test(k)) throw new HttpError(400, "Isian tidak valid");
+      if (!/^[a-zA-Z]{1,30}$/.test(k))
+        throw new HttpError(400, "Isian tidak valid");
       fields[k] = str(v, 1000);
     }
     if (typeof d.id === "string" && d.id !== "") {
       const old = await store.get(`suratkeluar/${d.id}`, { type: "json" });
       if (!old) throw new HttpError(404, "Surat tidak ditemukan");
-      await store.setJSON(`suratkeluar/${d.id}`, { ...old, fields, updatedAt: Date.now() });
+      await store.setJSON(`suratkeluar/${d.id}`, {
+        ...old,
+        fields,
+        updatedAt: Date.now(),
+      });
       return old;
     }
     const now = wibNow();
     const seq = (await readCounter(store, now.getUTCFullYear())) + 1;
-    await store.setJSON("meta/surat-counter", { year: now.getUTCFullYear(), seq });
+    await store.setJSON("meta/surat-counter", {
+      year: now.getUTCFullYear(),
+      seq,
+    });
     const id = newId("suratkeluar");
     const rec = {
       id,
@@ -1305,6 +1468,57 @@ const publicUser = (r: Json) => ({
   disabled: !!r.disabled,
   createdAt: r.createdAt,
 });
+// Hak akses modul: tiap peran melihat miliknya sendiri; hanya Admin yang membaca/mengubah matriks.
+methods.myAccess = {
+  auth: true,
+  fn: async ({ store, session }) => accessFor(store, session!.r),
+};
+methods.getRoleAccess = {
+  auth: true,
+  roles: [],
+  fn: async ({ store }) => ({
+    modules: MODULES,
+    roles: ROLES,
+    access: await loadRoleAccess(store),
+    defaults: Object.fromEntries(
+      ROLES.map((r) => [r, normalizeAccess(null, r)]),
+    ),
+  }),
+};
+methods.setRoleAccess = {
+  auth: true,
+  roles: [],
+  fn: async ({ store }, [data]) => {
+    if (!data || typeof data !== "object" || Array.isArray(data))
+      throw new HttpError(400, "Data tidak valid");
+    const out: Record<string, AccessMap> = {};
+    for (const r of ROLES) {
+      const row = data[r];
+      if (!row || typeof row !== "object")
+        throw new HttpError(400, "Data tidak lengkap");
+      const m = {} as AccessMap;
+      for (const id of MODULE_IDS) {
+        const v = row[id];
+        if (!(typeof v === "string" && Object.hasOwn(LEVEL_RANK, v)))
+          throw new HttpError(400, "Tingkat akses tidak valid");
+        if (VIEW_ONLY.has(id) && v === "edit")
+          throw new HttpError(400, "Modul ini hanya dapat dilihat");
+        m[id] = v as Level;
+      }
+      out[r] = m;
+    }
+    await store.setJSON("meta/role-access", out);
+    return out;
+  },
+};
+methods.resetRoleAccess = {
+  auth: true,
+  roles: [],
+  fn: async ({ store }) => {
+    await store.delete("meta/role-access");
+    return loadRoleAccess(store);
+  },
+};
 methods.whoami = {
   auth: true,
   fn: async ({ session }) => session,
@@ -1472,6 +1686,15 @@ export async function handleRpc(
         403,
         "Peran Anda tidak memiliki akses untuk aksi ini",
       );
+    if (m.perm && m.auth && session && session.r !== "admin") {
+      const acc = await accessFor(store, session.r);
+      const need = LEVEL_RANK[m.perm.level];
+      if (!m.perm.modules.some((mod) => LEVEL_RANK[acc[mod]] >= need))
+        throw new HttpError(
+          403,
+          "Peran Anda tidak memiliki akses untuk aksi ini",
+        );
+    }
 
     const result = await m.fn(
       { store, env, authed, session },

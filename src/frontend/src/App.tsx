@@ -18,6 +18,7 @@ import PengumumanPublicPage from "./pages/PengumumanPublicPage";
 import DashboardHome from "./pages/dashboard/DashboardHome";
 import FasilitasPage from "./pages/dashboard/FasilitasPage";
 import GaleriAdminPage from "./pages/dashboard/GaleriAdminPage";
+import HakAksesPage from "./pages/dashboard/HakAksesPage";
 import IuranPage from "./pages/dashboard/IuranPage";
 import KKPage from "./pages/dashboard/KKPage";
 import KritikSaranAdminPage from "./pages/dashboard/KritikSaranAdminPage";
@@ -93,6 +94,12 @@ const dashboardTemplateSuratRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: "/dashboard/template-surat",
   component: TemplateSuratPage,
+});
+
+const dashboardHakAksesRoute = createRoute({
+  getParentRoute: () => dashboardLayoutRoute,
+  path: "/dashboard/hak-akses",
+  component: HakAksesPage,
 });
 
 const loginRoute = createRoute({
@@ -203,6 +210,7 @@ const routeTree = rootRoute.addChildren([
     dashboardKritikRoute,
     dashboardGaleriRoute,
     dashboardTemplateSuratRoute,
+    dashboardHakAksesRoute,
   ]),
 ]);
 

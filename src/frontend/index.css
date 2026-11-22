@@ -202,3 +202,10 @@ use-chat-gpt-ai-content-menu,
 [id^="USE_CHAT_GPT_AI_ROOT"] {
   display: none !important;
 }
+/* Mode lihat-saja: sembunyikan tombol tambah/ubah/hapus/impor (server tetap menolak aksi tulis) */
+.ro-mode button:has(svg.lucide-plus),
+.ro-mode button:has(svg.lucide-pencil),
+.ro-mode button:has(svg.lucide-trash-2),
+.ro-mode button:has(svg.lucide-upload) {
+  display: none !important;
+}

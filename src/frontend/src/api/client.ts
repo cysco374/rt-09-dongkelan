@@ -42,25 +42,57 @@ export function getSession(): Session | null {
     return null;
   }
 }
-/** Menu/halaman dashboard yang boleh dibuka tiap peran. */
-const AREAS: Record<string, Role[]> = {
-  "/dashboard": ["admin", "ketua", "bendahara", "sekretaris"],
-  "/dashboard/warga": ["admin", "ketua", "sekretaris"],
-  "/dashboard/kk": ["admin", "ketua", "sekretaris"],
-  "/dashboard/pengumuman": ["admin", "ketua", "sekretaris"],
-  "/dashboard/iuran": ["admin", "ketua", "bendahara"],
-  "/dashboard/laporan": ["admin", "ketua", "bendahara", "sekretaris"],
-  "/dashboard/surat": ["admin", "ketua", "sekretaris"],
-  "/dashboard/fasilitas": ["admin", "ketua", "sekretaris"],
-  "/dashboard/pengurus": ["admin", "ketua", "sekretaris"],
-  "/dashboard/template-surat": ["admin", "ketua", "sekretaris"],
-  "/dashboard/galeri": ["admin", "ketua", "sekretaris"],
-  "/dashboard/kritik-saran": ["admin", "ketua", "bendahara", "sekretaris"],
-  "/dashboard/pengguna": ["admin", "ketua"],
-  "/dashboard/pengaturan": ["admin", "ketua", "bendahara", "sekretaris"],
+export type Level = "none" | "view" | "edit";
+export type AccessMap = Record<string, Level>;
+export interface ModuleDef {
+  id: string;
+  label: string;
+  path: string;
+  viewOnly?: boolean;
+}
+export interface RoleAccessConfig {
+  modules: ModuleDef[];
+  roles: Exclude<Role, "admin">[];
+  access: Record<string, AccessMap>;
+  defaults: Record<string, AccessMap>;
+}
+/** Halaman dashboard → modul yang dapat diatur hak aksesnya. */
+const PATH_MODULE: Record<string, string> = {
+  "/dashboard/warga": "warga",
+  "/dashboard/kk": "kk",
+  "/dashboard/pengumuman": "pengumuman",
+  "/dashboard/iuran": "iuran",
+  "/dashboard/laporan": "laporan",
+  "/dashboard/surat": "surat",
+  "/dashboard/fasilitas": "fasilitas",
+  "/dashboard/pengurus": "pengurus",
+  "/dashboard/template-surat": "template-surat",
+  "/dashboard/galeri": "galeri",
+  "/dashboard/kritik-saran": "kritik-saran",
 };
-export const canOpen = (role: Role | undefined, path: string) =>
-  !!role && (AREAS[path]?.includes(role) ?? false);
+/** Tingkat akses ke satu halaman. Beranda & Pengaturan akun terbuka untuk semua peran;
+ *  Akun Pengurus hanya Admin/Ketua; Peran & Akses hanya Admin. */
+export function levelFor(
+  role: Role | undefined,
+  access: AccessMap | undefined,
+  path: string,
+): Level {
+  if (!role) return "none";
+  if (role === "admin") return "edit";
+  if (path === "/dashboard" || path === "/dashboard/pengaturan") return "edit";
+  if (path === "/dashboard/pengguna") return role === "ketua" ? "edit" : "none";
+  if (path === "/dashboard/hak-akses") return "none";
+  const mod = PATH_MODULE[path];
+  if (!mod || !access) return "none";
+  return access[mod] ?? "none";
+}
+export const canOpen = (
+  role: Role | undefined,
+  access: AccessMap | undefined,
+  path: string,
+) =>
+  levelFor(role, access, path) !== "none" ||
+  (role === "admin" && path === "/dashboard/hak-akses");
 
 export interface FeedbackPublic {
   id: string;
@@ -182,6 +214,12 @@ export interface ApiActor extends backendInterface {
   listSuratkeluar(): Promise<SuratKeluar[]>;
   deleteSuratkeluar(id: string): Promise<void>;
   peekNomorSurat(): Promise<{ nomor: string; seq: number }>;
+  myAccess(): Promise<AccessMap>;
+  getRoleAccess(): Promise<RoleAccessConfig>;
+  setRoleAccess(
+    a: Record<string, AccessMap>,
+  ): Promise<Record<string, AccessMap>>;
+  resetRoleAccess(): Promise<Record<string, AccessMap>>;
   setNomorSuratBerikutnya(n: number): Promise<string>;
   saveSuratKeluar(d: {
     id?: string;
@@ -295,6 +333,10 @@ const names = [
   "listSuratkeluar",
   "deleteSuratkeluar",
   "peekNomorSurat",
+  "myAccess",
+  "getRoleAccess",
+  "setRoleAccess",
+  "resetRoleAccess",
   "setNomorSuratBerikutnya",
   "saveSuratKeluar",
   "exportBackup",

@@ -23,7 +23,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquareText, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { type FeedbackFull, api, getSession } from "../../api/client";
+import { type FeedbackFull, api } from "../../api/client";
+import { usePathLevel } from "../../hooks/useAccess";
 import { fmtDate } from "../KritikSaranPage";
 
 function waLink(phone: string) {
@@ -33,9 +34,8 @@ function waLink(phone: string) {
 
 export default function KritikSaranAdminPage() {
   const qc = useQueryClient();
-  const role = getSession()?.r;
-  const canDelete =
-    role === "admin" || role === "ketua" || role === "sekretaris";
+  const { level } = usePathLevel("/dashboard/kritik-saran");
+  const canDelete = level === "edit";
   const { data = [], isLoading } = useQuery({
     queryKey: ["feedback", "full"],
     queryFn: async () => (await api.listFeedback()).reverse(),

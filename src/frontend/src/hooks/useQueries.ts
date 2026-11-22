@@ -261,7 +261,7 @@ export function useDeletePengumuman() {
 }
 
 // --- Iuran ---
-export function useListIuran() {
+export function useListIuran(enabled = true) {
   const { actor, isFetching } = useActor();
   return useQuery<IuranData[]>({
     queryKey: ["iuran"],
@@ -269,7 +269,7 @@ export function useListIuran() {
       if (!actor) return [];
       return actor.listIuran();
     },
-    enabled: !!actor && !isFetching,
+    enabled: !!actor && !isFetching && enabled,
   });
 }
 

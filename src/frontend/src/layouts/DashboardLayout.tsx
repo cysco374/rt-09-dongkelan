@@ -7,6 +7,7 @@ import {
   Building2,
   ChevronRight,
   CreditCard,
+  Eye,
   FilePen,
   FileText,
   Images,
@@ -17,6 +18,7 @@ import {
   MessageSquareText,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   UserCog,
   Users,
   Wallet,
@@ -24,7 +26,8 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { canOpen, getSession, roleLabel } from "../api/client";
+import { canOpen, getSession, levelFor, roleLabel } from "../api/client";
+import { useMyAccess } from "../hooks/useAccess";
 import { logout as adminLogout, isLoggedIn } from "../hooks/useAdminAuth";
 
 const sidebarItems = [
@@ -107,6 +110,12 @@ const sidebarItems = [
     ocid: "dashboard.nav_link.pengguna",
   },
   {
+    label: "Peran & Akses",
+    to: "/dashboard/hak-akses",
+    icon: SlidersHorizontal,
+    ocid: "dashboard.nav_link.hak_akses",
+  },
+  {
     label: "Pengaturan",
     to: "/dashboard/pengaturan",
     icon: Settings,
@@ -135,22 +144,29 @@ export default function DashboardLayout({
   };
 
   const session = getSession();
+  const { data: access, isLoading: accessLoading } = useMyAccess();
+  const accessReady = session?.r === "admin" || !accessLoading;
+  const path = location.pathname.replace(/\/$/, "") || "/dashboard";
 
   // Halaman di luar hak peran dialihkan ke Dashboard
   useEffect(() => {
     if (
       session &&
+      accessReady &&
       location.pathname.startsWith("/dashboard") &&
-      !canOpen(session.r, location.pathname.replace(/\/$/, ""))
+      !canOpen(session.r, access, path)
     ) {
       navigate({ to: "/dashboard" });
     }
-  }, [session, location.pathname, navigate]);
+  }, [session, accessReady, access, path, location.pathname, navigate]);
 
   // Never render admin content without a session (prevents a flash before redirect)
   if (!isLoggedIn() || !session) return null;
 
-  const visibleItems = sidebarItems.filter((i) => canOpen(session.r, i.to));
+  const visibleItems = sidebarItems.filter((i) =>
+    canOpen(session.r, access, i.to),
+  );
+  const readOnly = levelFor(session.r, access, path) === "view";
   const initials = session.n
     .split(/\s+/)
     .map((w) => w[0])
@@ -380,7 +396,21 @@ export default function DashboardLayout({
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 md:p-6 overflow-auto">{children}</main>
+        <main
+          className={`flex-1 p-4 md:p-6 overflow-auto ${readOnly ? "ro-mode" : ""}`}
+        >
+          {readOnly && (
+            <div
+              className="mb-4 flex items-center gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+              data-ocid="dashboard.readonly_banner"
+            >
+              <Eye className="w-4 h-4 shrink-0" />
+              Peran Anda hanya dapat <b className="mx-1">melihat</b> halaman
+              ini. Hubungi Admin bila perlu akses mengelola data.
+            </div>
+          )}
+          {accessReady && canOpen(session.r, access, path) ? children : null}
+        </main>
 
         {/* Dashboard Footer */}
         <footer className="border-t border-border px-6 py-3 text-center text-xs text-muted-foreground">

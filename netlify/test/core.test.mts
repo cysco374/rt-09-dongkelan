@@ -672,14 +672,51 @@ assert.deepEqual(destroyed, ["rt09-galeri/abc123XYZ", "rt09-galeri/ghi789RST"]);
 assert.equal((await callC("listGaleri", [], "")).result.length, 1);
 assert.equal((await callC("addGaleri", [{}], adminTok)).status, 404);
 // foto lama (Blobs) tetap disajikan, lalu dibersihkan saat diganti
-await store.setJSON("galeri/galeri_1_aaaaaa", { id: "galeri_1_aaaaaa", title: "Lama", description: "d", date: "2026-01-01", imageVersion: 5, createdAt: 1 });
-await store.setJSON("galeri-img/galeri_1_aaaaaa", { ct: "image/png", b64: Buffer.from("x").toString("base64") });
-assert.equal((await getGaleriImage(store as never, "galeri_1_aaaaaa"))?.ct, "image/png");
-assert.equal(await getGaleriImage(store as never, "../meta/admin"), null, "id validated");
-assert.equal((await callC("saveGaleri", [{ ...gal, id: "galeri_1_aaaaaa", title: "Lama2" }], ket)).status, 200);
-assert.ok(await getGaleriImage(store as never, "galeri_1_aaaaaa"), "kept when photo not replaced");
-assert.equal((await callC("saveGaleri", [{ ...gal, id: "galeri_1_aaaaaa" }, img2], ket)).status, 200);
-assert.equal(await getGaleriImage(store as never, "galeri_1_aaaaaa"), null, "legacy blob removed after migrate");
+await store.setJSON("galeri/galeri_1_aaaaaa", {
+  id: "galeri_1_aaaaaa",
+  title: "Lama",
+  description: "d",
+  date: "2026-01-01",
+  imageVersion: 5,
+  createdAt: 1,
+});
+await store.setJSON("galeri-img/galeri_1_aaaaaa", {
+  ct: "image/png",
+  b64: Buffer.from("x").toString("base64"),
+});
+assert.equal(
+  (await getGaleriImage(store as never, "galeri_1_aaaaaa"))?.ct,
+  "image/png",
+);
+assert.equal(
+  await getGaleriImage(store as never, "../meta/admin"),
+  null,
+  "id validated",
+);
+assert.equal(
+  (
+    await callC(
+      "saveGaleri",
+      [{ ...gal, id: "galeri_1_aaaaaa", title: "Lama2" }],
+      ket,
+    )
+  ).status,
+  200,
+);
+assert.ok(
+  await getGaleriImage(store as never, "galeri_1_aaaaaa"),
+  "kept when photo not replaced",
+);
+assert.equal(
+  (await callC("saveGaleri", [{ ...gal, id: "galeri_1_aaaaaa" }, img2], ket))
+    .status,
+  200,
+);
+assert.equal(
+  await getGaleriImage(store as never, "galeri_1_aaaaaa"),
+  null,
+  "legacy blob removed after migrate",
+);
 globalThis.fetch = realFetch;
 
 // ---- backup & restore
@@ -693,41 +730,165 @@ const bk = JSON.parse(exp.result);
 assert.equal(bk.format, "rt09-backup");
 const keysB = Object.keys(bk.data);
 assert.ok(keysB.length > 20);
-assert.ok(!keysB.includes("meta/secret") && !keysB.includes("meta/admin") && !keysB.includes("meta/stats"), "secrets excluded");
-assert.ok(keysB.some((k) => k.startsWith("warga/")) && keysB.some((k) => k.startsWith("iuran/")));
+assert.ok(
+  !keysB.includes("meta/secret") &&
+    !keysB.includes("meta/admin") &&
+    !keysB.includes("meta/stats"),
+  "secrets excluded",
+);
+assert.ok(
+  keysB.some((k) => k.startsWith("warga/")) &&
+    keysB.some((k) => k.startsWith("iuran/")),
+);
 const wBefore = (await call("listWarga")).result.length;
 const iBefore = (await call("listIuran")).result.length;
 // dry-run tidak mengubah apa pun
 const dry = await call("restoreBackup", [exp.result, "replace", true], ket);
-assert.equal(dry.status, 200); assert.equal(dry.result.applied, false); assert.equal(dry.result.dihapus, 0);
+assert.equal(dry.status, 200);
+assert.equal(dry.result.applied, false);
+assert.equal(dry.result.dihapus, 0);
 // ubah data lalu pulihkan
-await call("addWarga", [{ ...newWarga, nik: "3402018888888888", fullName: "Setelah Backup" }], ket);
-const wid2 = (await call("listWarga")).result.find((w: any) => w.fullName === "Setelah Backup").id;
+await call(
+  "addWarga",
+  [{ ...newWarga, nik: "3402018888888888", fullName: "Setelah Backup" }],
+  ket,
+);
+const wid2 = (await call("listWarga")).result.find(
+  (w: any) => w.fullName === "Setelah Backup",
+).id;
 await call("deleteIuran", [(await call("listIuran")).result[0].id], ket);
 const merged = await call("restoreBackup", [exp.result, "merge", false], ket);
 assert.equal(merged.status, 200);
-assert.equal((await call("listIuran")).result.length, iBefore, "merge restores deleted iuran");
-assert.equal((await call("listWarga")).result.length, wBefore + 1, "merge keeps newer data");
+assert.equal(
+  (await call("listIuran")).result.length,
+  iBefore,
+  "merge restores deleted iuran",
+);
+assert.equal(
+  (await call("listWarga")).result.length,
+  wBefore + 1,
+  "merge keeps newer data",
+);
 const rep = await call("restoreBackup", [exp.result, "replace", false], ket);
 assert.equal(rep.status, 200);
 assert.ok(rep.result.dihapus >= 1);
-assert.equal((await call("listWarga")).result.length, wBefore, "replace removes data not in backup");
+assert.equal(
+  (await call("listWarga")).result.length,
+  wBefore,
+  "replace removes data not in backup",
+);
 assert.equal((await call("getWarga", [wid2])).result, null);
 // tipe bigint tetap utuh setelah restore
 const iur0 = (await call("listIuran")).result[0];
-assert.equal(typeof iur0.total, "bigint" in globalThis ? typeof iur0.total : "object");
+assert.equal(
+  typeof iur0.total,
+  "bigint" in globalThis ? typeof iur0.total : "object",
+);
 // validasi & penolakan
-assert.equal((await call("restoreBackup", ["bukan json", "merge", false], ket)).status, 400);
-assert.equal((await call("restoreBackup", [JSON.stringify({ format: "x" }), "merge", false], ket)).status, 400);
-const evil = (data: any) => JSON.stringify({ format: "rt09-backup", version: 1, data });
-assert.equal((await call("restoreBackup", [evil({ "meta/admin": { username: "x" } }), "merge", false], ket)).status, 400, "meta/admin blocked");
-assert.equal((await call("restoreBackup", [evil({ "meta/secret": { k: "x" } }), "merge", false], ket)).status, 400, "meta/secret blocked");
-assert.equal((await call("restoreBackup", [evil({ "../x": { a: 1 } }), "merge", false], ket)).status, 400);
-assert.equal((await call("restoreBackup", [evil({ "user/jahat": { username: "jahat", role: "admin", salt: "a", hash: "b" } }), "merge", false], ket)).status, 400, "no admin via user");
-assert.equal((await call("restoreBackup", [evil({ "warga/abc": { id: "lain" } }), "merge", false], ket)).status, 400, "id mismatch");
-assert.equal((await call("restoreBackup", [evil({ "galeri/g1": { id: "g1", imageUrl: "https://evil.com/x.jpg" } }), "merge", false], ket)).status, 400, "foreign image url");
-assert.equal((await call("restoreBackup", [exp.result, "hapus", false], ket)).status, 400);
-assert.equal((await call("restoreBackup", [exp.result, "merge", false], sek)).status, 403);
+assert.equal(
+  (await call("restoreBackup", ["bukan json", "merge", false], ket)).status,
+  400,
+);
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [JSON.stringify({ format: "x" }), "merge", false],
+      ket,
+    )
+  ).status,
+  400,
+);
+const evil = (data: any) =>
+  JSON.stringify({ format: "rt09-backup", version: 1, data });
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [evil({ "meta/admin": { username: "x" } }), "merge", false],
+      ket,
+    )
+  ).status,
+  400,
+  "meta/admin blocked",
+);
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [evil({ "meta/secret": { k: "x" } }), "merge", false],
+      ket,
+    )
+  ).status,
+  400,
+  "meta/secret blocked",
+);
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [evil({ "../x": { a: 1 } }), "merge", false],
+      ket,
+    )
+  ).status,
+  400,
+);
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [
+        evil({
+          "user/jahat": {
+            username: "jahat",
+            role: "admin",
+            salt: "a",
+            hash: "b",
+          },
+        }),
+        "merge",
+        false,
+      ],
+      ket,
+    )
+  ).status,
+  400,
+  "no admin via user",
+);
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [evil({ "warga/abc": { id: "lain" } }), "merge", false],
+      ket,
+    )
+  ).status,
+  400,
+  "id mismatch",
+);
+assert.equal(
+  (
+    await call(
+      "restoreBackup",
+      [
+        evil({ "galeri/g1": { id: "g1", imageUrl: "https://evil.com/x.jpg" } }),
+        "merge",
+        false,
+      ],
+      ket,
+    )
+  ).status,
+  400,
+  "foreign image url",
+);
+assert.equal(
+  (await call("restoreBackup", [exp.result, "hapus", false], ket)).status,
+  400,
+);
+assert.equal(
+  (await call("restoreBackup", [exp.result, "merge", false], sek)).status,
+  403,
+);
 // login admin tetap berfungsi setelah restore
 assert.ok((await call("listWarga", [], adminTok)).result.length > 0);
 
@@ -737,32 +898,168 @@ assert.equal((await call("peekNomorSurat", [], "")).status, 401);
 assert.equal((await call("peekNomorSurat", [], ben2)).status, 403);
 const pk = await call("peekNomorSurat", [], sek);
 assert.match(pk.result.nomor, new RegExp(`^0001/\\d{2}/${yr}$`));
-assert.equal((await call("saveSuratKeluar", [{ type: "x", fields: {} }], sek)).status, 400);
-assert.equal((await call("saveSuratKeluar", [{ type: "rapat", fields: { "a b": "x" } }], sek)).status, 400);
-assert.equal((await call("saveSuratKeluar", [{ type: "rapat", fields: { hal: "Undangan" } }], ben2)).status, 403);
-const s1 = await call("saveSuratKeluar", [{ type: "rapat", fields: { hal: "Undangan", tempat: "Balai RT 09" } }], sek);
+assert.equal(
+  (await call("saveSuratKeluar", [{ type: "x", fields: {} }], sek)).status,
+  400,
+);
+assert.equal(
+  (
+    await call(
+      "saveSuratKeluar",
+      [{ type: "rapat", fields: { "a b": "x" } }],
+      sek,
+    )
+  ).status,
+  400,
+);
+assert.equal(
+  (
+    await call(
+      "saveSuratKeluar",
+      [{ type: "rapat", fields: { hal: "Undangan" } }],
+      ben2,
+    )
+  ).status,
+  403,
+);
+const s1 = await call(
+  "saveSuratKeluar",
+  [{ type: "rapat", fields: { hal: "Undangan", tempat: "Balai RT 09" } }],
+  sek,
+);
 assert.equal(s1.status, 200, JSON.stringify(s1));
 assert.equal(s1.result.nomor, pk.result.nomor, "peek == saved number");
-const s2 = await call("saveSuratKeluar", [{ type: "lelayu", fields: { nama: "Alm. Bpk X" } }], ket);
+const s2 = await call(
+  "saveSuratKeluar",
+  [{ type: "lelayu", fields: { nama: "Alm. Bpk X" } }],
+  ket,
+);
 assert.match(s2.result.nomor, /^0002\//);
 assert.equal((await call("peekNomorSurat", [], ket)).result.seq, 3);
 // edit keeps nomor
-const s1e = await call("saveSuratKeluar", [{ id: s1.result.id, type: "rapat", fields: { hal: "Undangan Rapat Akbar" } }], sek);
+const s1e = await call(
+  "saveSuratKeluar",
+  [
+    {
+      id: s1.result.id,
+      type: "rapat",
+      fields: { hal: "Undangan Rapat Akbar" },
+    },
+  ],
+  sek,
+);
 assert.equal(s1e.status, 200);
 const lst = (await call("listSuratkeluar", [], sek)).result;
 assert.equal(lst.length, 2);
-assert.equal(lst.find((x: any) => x.id === s1.result.id).fields.hal, "Undangan Rapat Akbar");
-assert.equal(lst.find((x: any) => x.id === s1.result.id).nomor, s1.result.nomor);
-assert.equal((await call("listSuratkeluar", [], ben2)).status, 403, "bendahara no access");
+assert.equal(
+  lst.find((x: any) => x.id === s1.result.id).fields.hal,
+  "Undangan Rapat Akbar",
+);
+assert.equal(
+  lst.find((x: any) => x.id === s1.result.id).nomor,
+  s1.result.nomor,
+);
+assert.equal(
+  (await call("listSuratkeluar", [], ben2)).status,
+  403,
+  "bendahara no access",
+);
 assert.equal((await call("addSuratkeluar", [{}], adminTok)).status, 404);
 // atur nomor berikutnya
 assert.equal((await call("setNomorSuratBerikutnya", [0], sek)).status, 400);
-assert.match((await call("setNomorSuratBerikutnya", [31], sek)).result, /^0031\//);
-assert.match((await call("saveSuratKeluar", [{ type: "jenguk", fields: {} }], sek)).result.nomor, /^0031\//);
-assert.equal((await call("deleteSuratkeluar", [s2.result.id], ben2)).status, 403);
-assert.equal((await call("deleteSuratkeluar", [s2.result.id], sek)).status, 200);
+assert.match(
+  (await call("setNomorSuratBerikutnya", [31], sek)).result,
+  /^0031\//,
+);
+assert.match(
+  (await call("saveSuratKeluar", [{ type: "jenguk", fields: {} }], sek)).result
+    .nomor,
+  /^0031\//,
+);
+assert.equal(
+  (await call("deleteSuratkeluar", [s2.result.id], ben2)).status,
+  403,
+);
+assert.equal(
+  (await call("deleteSuratkeluar", [s2.result.id], sek)).status,
+  200,
+);
 // ikut backup
 const bk2 = JSON.parse((await call("exportBackup", [], ket)).result);
 assert.ok(Object.keys(bk2.data).some((k) => k.startsWith("suratkeluar/")));
 assert.ok(bk2.data["meta/surat-counter"]);
+
+// ---------- pengaturan hak akses peran ----------
+const acc0r = await call("myAccess", [], ben2);
+const acc0 = acc0r.result;
+assert.equal(acc0.iuran, "edit");
+assert.equal(acc0.warga, "none");
+assert.equal((await call("myAccess", [], adminTok)).result.galeri, "edit");
+assert.equal((await call("getRoleAccess", [], ket)).status, 403);
+assert.equal((await call("setRoleAccess", [{}], ket)).status, 403);
+const ra = (await call("getRoleAccess", [], adminTok)).result;
+assert.equal(ra.modules.length, 11);
+assert.equal(ra.access.sekretaris.pengumuman, "edit");
+const mat = JSON.parse(JSON.stringify(ra.access));
+mat.bendahara.warga = "view";
+mat.bendahara["template-surat"] = "edit";
+mat.sekretaris.pengumuman = "view";
+mat.sekretaris.galeri = "view";
+mat.sekretaris.iuran = "view";
+// validasi
+const bad1 = JSON.parse(JSON.stringify(mat));
+bad1.ketua.laporan = "edit";
+assert.equal((await call("setRoleAccess", [bad1], adminTok)).status, 400);
+const bad2 = JSON.parse(JSON.stringify(mat));
+bad2.ketua.warga = "superuser";
+assert.equal((await call("setRoleAccess", [bad2], adminTok)).status, 400);
+const bad3 = JSON.parse(JSON.stringify(mat));
+delete bad3.bendahara;
+assert.equal((await call("setRoleAccess", [bad3], adminTok)).status, 400);
+assert.equal((await call("setRoleAccess", [mat], adminTok)).status, 200);
+// berlaku langsung tanpa login ulang
+assert.equal((await call("myAccess", [], ben2)).result.warga, "view");
+assert.equal((await call("listWarga", [], ben2)).status, 200);
+assert.equal(
+  (await call("addWarga", [newWarga], ben2)).status,
+  403,
+  "view saja",
+);
+assert.equal((await call("peekNomorSurat", [], ben2)).status, 200);
+assert.equal(
+  (
+    await call(
+      "saveSuratKeluar",
+      [{ type: "rapat", fields: { hal: "Undangan" } }],
+      ben2,
+    )
+  ).status,
+  200,
+);
+assert.equal((await call("addPengumuman", [newPeng], sek)).status, 403);
+assert.equal((await call("listPengumuman", [], sek)).status, 200);
+assert.equal((await call("addIuran", [newIuran], sek)).status, 403);
+assert.equal((await call("listIuran", [], sek)).status, 200);
+assert.equal((await call("galeriUploadSign", [], sek)).status, 403);
+// tanpa akses sama sekali → data tidak bisa dibaca
+mat.bendahara.iuran = "none";
+mat.bendahara.laporan = "none";
+mat.bendahara.warga = "none";
+assert.equal((await call("setRoleAccess", [mat], adminTok)).status, 200);
+assert.equal((await call("listIuran", [], ben2)).status, 403);
+assert.equal((await call("listWarga", [], ben2)).status, 403);
+assert.equal((await call("listKK", [], ben2)).status, 403);
+assert.equal((await call("whoami", [], ben2)).status, 200);
+assert.equal(
+  (await call("changeMyPassword", ["b1", "b1"], ben2)).status === 403,
+  false,
+);
+// ikut backup & reset ke bawaan
+const bk3 = JSON.parse((await call("exportBackup", [], ket)).result);
+assert.ok(bk3.data["meta/role-access"]);
+assert.equal((await call("resetRoleAccess", [], ket)).status, 403);
+const rs = await call("resetRoleAccess", [], adminTok);
+assert.equal(rs.result.bendahara.iuran, "edit");
+assert.equal(rs.result.sekretaris.pengumuman, "edit");
+assert.equal((await call("addPengumuman", [newPeng], sek)).status, 200);
 console.log("ALL OK");
