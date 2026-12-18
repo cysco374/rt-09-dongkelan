@@ -1,4 +1,9 @@
-export type SuratType = "rapat" | "lelayu" | "jenguk" | "halalbihalal";
+export type SuratType =
+  | "rapat"
+  | "kerjabakti"
+  | "lelayu"
+  | "jenguk"
+  | "halalbihalal";
 
 export interface FieldDef {
   key: string;
@@ -51,6 +56,39 @@ export const TEMPLATES: SuratTemplate[] = [
       tempat: "Balai RT 09",
       acara: "Rapat rutin",
       note: SALAM_NOTE_RAPAT,
+    },
+  },
+  {
+    id: "kerjabakti",
+    label: "Kerja Bakti",
+    desc: "Ajakan kerja bakti warga",
+    fields: [
+      { key: "hari", label: "Hari & tanggal", kind: "date" },
+      {
+        key: "pukul",
+        label: "Pukul",
+        kind: "text",
+        placeholder: "06.30 – Selesai WIB",
+      },
+      {
+        key: "tempat",
+        label: "Tempat berkumpul",
+        kind: "text",
+        placeholder: "Balai RT 09",
+      },
+      {
+        key: "acara",
+        label: "Acara",
+        kind: "text",
+        placeholder: "Kerja bakti membersihkan lingkungan",
+      },
+    ],
+    defaults: {
+      hal: "Undangan Kerja Bakti",
+      pukul: "06.30 – Selesai WIB",
+      tempat: "Balai RT 09",
+      acara: "Kerja bakti membersihkan lingkungan RT 09",
+      note: "Mohon membawa peralatan kebersihan masing-masing (sapu, cangkul, sabit, dll)\nBila berhalangan hadir, mohon memberi kabar",
     },
   },
   {
@@ -259,6 +297,20 @@ export function buildLetter(
         ],
         closing:
           "Demikian informasi ini kami sampaikan. Semoga yang sakit segera diberi kesembuhan. Atas perhatian dan kehadirannya diucapkan terima kasih.",
+      };
+    case "kerjabakti":
+      return {
+        ...base,
+        opening:
+          "Dalam rangka menjaga kebersihan dan kerukunan lingkungan, kami mengajak Bapak/ Ibu untuk mengikuti kerja bakti warga RT 09 Pedukuhan Dongkelan yang akan dilaksanakan, Insya Allah pada:",
+        rows: [
+          { label: "Hari, tanggal", value: dots(hariTanggal(v(f, "hari"))) },
+          { label: "Pukul", value: dots(v(f, "pukul")) },
+          { label: "Tempat", value: dots(v(f, "tempat")) },
+          { label: "Acara", value: dots(v(f, "acara")) },
+        ],
+        closing:
+          "Demikian undangan kami, atas perhatian dan partisipasinya diucapkan terima kasih.",
       };
     case "halalbihalal":
       return {

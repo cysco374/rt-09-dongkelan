@@ -754,7 +754,7 @@ methods.restoreBackup = {
 // ---------- surat keluar (template undangan, lelayu, dll) ----------
 delete methods.addSuratkeluar;
 delete methods.updateSuratkeluar;
-const SURAT_TYPES = ["rapat", "lelayu", "jenguk", "halalbihalal"];
+const SURAT_TYPES = ["rapat", "kerjabakti", "lelayu", "jenguk", "halalbihalal"];
 const wibNow = () => new Date(Date.now() + 7 * 3600 * 1000);
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 const formatNomor = (seq: number, d: Date) =>

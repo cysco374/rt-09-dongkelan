@@ -1062,4 +1062,6 @@ const rs = await call("resetRoleAccess", [], adminTok);
 assert.equal(rs.result.bendahara.iuran, "edit");
 assert.equal(rs.result.sekretaris.pengumuman, "edit");
 assert.equal((await call("addPengumuman", [newPeng], sek)).status, 200);
+assert.match((await call("saveSuratKeluar", [{ type: "kerjabakti", fields: { hal: "Undangan Kerja Bakti" } }], sek)).result.nomor, /^\d{4}\//);
+assert.equal((await call("saveSuratKeluar", [{ type: "bukan-jenis", fields: {} }], sek)).status, 400);
 console.log("ALL OK");

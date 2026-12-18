@@ -141,7 +141,7 @@ export interface RestoreSummary {
 
 export interface SuratKeluar {
   id: string;
-  type: "rapat" | "lelayu" | "jenguk" | "halalbihalal";
+  type: "rapat" | "kerjabakti" | "lelayu" | "jenguk" | "halalbihalal";
   nomor: string;
   tanggal: string; // yyyy-mm-dd
   fields: Record<string, string>;
