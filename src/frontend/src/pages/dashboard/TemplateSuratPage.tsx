@@ -47,6 +47,9 @@ import {
 
 const LOGO = "/assets/logo-kop.png";
 const TTD_KEY = "rt09_ttd";
+const LAYOUT_KEY = "rt09_print_layout";
+/** "dua" = A4 landscape, surat yang sama dua kolom (tiap kolom seukuran A5); "satu" = A4 portrait. */
+type PrintLayout = "dua" | "satu";
 
 const todayWib = () =>
   new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -60,7 +63,7 @@ function defaultsFor(type: SuratType, role?: string, name?: string) {
   } as Record<string, string>;
 }
 
-function printLetter(html: string) {
+function printLetter(html: string, layout: PrintLayout) {
   const f = document.createElement("iframe");
   f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(f);
@@ -69,7 +72,15 @@ function printLetter(html: string) {
   if (!doc || !win) return;
   doc.open();
   doc.write(
-    `<!doctype html><html><head><meta charset="utf-8"><title>Surat</title>
+    layout === "dua"
+      ? `<!doctype html><html><head><meta charset="utf-8"><title>Surat</title>
+<style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0;width:297mm;height:210mm;overflow:hidden}
+.sheet{display:flex;width:297mm;height:210mm;overflow:hidden;break-inside:avoid}
+.col{position:relative;width:148.5mm;height:210mm;overflow:hidden;flex:none;box-sizing:border-box}
+.col+.col{border-left:0.2mm dashed #888}
+.in{width:210mm;transform:scale(0.70711);transform-origin:0 0}
+img{max-width:100%}</style></head><body><div class="sheet"><div class="col"><div class="in">${html}</div></div><div class="col"><div class="in">${html}</div></div></div></body></html>`
+      : `<!doctype html><html><head><meta charset="utf-8"><title>Surat</title>
 <style>@page{size:A4;margin:0}html,body{margin:0;padding:0}img{max-width:100%}</style></head><body>${html}</body></html>`,
   );
   doc.close();
@@ -109,6 +120,21 @@ export default function TemplateSuratPage() {
       return undefined;
     }
   });
+  const [layout, setLayout] = useState<PrintLayout>(() => {
+    try {
+      return localStorage.getItem(LAYOUT_KEY) === "satu" ? "satu" : "dua";
+    } catch {
+      return "dua";
+    }
+  });
+  const pickLayout = (l: PrintLayout) => {
+    setLayout(l);
+    try {
+      localStorage.setItem(LAYOUT_KEY, l);
+    } catch {
+      /* hanya untuk sesi ini */
+    }
+  };
   const [del, setDel] = useState<SuratKeluar | null>(null);
   const [numOpen, setNumOpen] = useState(false);
   const [numVal, setNumVal] = useState("");
@@ -194,6 +220,7 @@ export default function TemplateSuratPage() {
       renderToStaticMarkup(
         <SuratPreview {...props} nomor={r.nomor} tanggal={r.tanggal} />,
       ),
+      layout,
     );
   };
 
@@ -218,6 +245,7 @@ export default function TemplateSuratPage() {
           logoUrl={`${window.location.origin}${LOGO}`}
         />,
       ),
+      layout,
     );
 
   const pickTtd = (f?: File) => {
@@ -431,6 +459,34 @@ export default function TemplateSuratPage() {
             browser ini.
           </p>
 
+          <div className="space-y-1.5 pt-1">
+            <div className="text-sm font-medium">Format cetak</div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={layout === "dua" ? "default" : "outline"}
+                onClick={() => pickLayout("dua")}
+                data-ocid="template.layout_dua"
+              >
+                2 kolom · A4 landscape
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={layout === "satu" ? "default" : "outline"}
+                onClick={() => pickLayout("satu")}
+                data-ocid="template.layout_satu"
+              >
+                1 surat · A4 portrait
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {layout === "dua"
+                ? "Satu lembar berisi dua salinan surat berdampingan, tinggal digunting di garis putus-putus."
+                : "Satu surat per lembar A4 ukuran penuh."}
+            </p>
+          </div>
           <div className="flex gap-2 pt-1">
             <Button
               onClick={doPrint}
